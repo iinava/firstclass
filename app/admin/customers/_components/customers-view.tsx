@@ -38,7 +38,7 @@ const SOURCE_FILTER_OPTIONS = [
   ...optionsFrom(LEAD_SOURCES, SOURCE_LABELS),
 ]
 
-export function CustomersView() {
+export function CustomersView({ canDelete }: { canDelete: boolean }) {
   const { params, setSearch, setFilter, setPage, setSort } =
     useListParams<{ source: string }>([...FILTER_KEYS])
 
@@ -159,17 +159,19 @@ export function CustomersView() {
                   <PencilIcon className="size-4" />
                   Edit
                 </DropdownMenuItem>
-                <DropdownMenuItem variant="destructive" onClick={() => setDeleting(row)}>
-                  <Trash2Icon className="size-4" />
-                  Delete
-                </DropdownMenuItem>
+                {canDelete && (
+                  <DropdownMenuItem variant="destructive" onClick={() => setDeleting(row)}>
+                    <Trash2Icon className="size-4" />
+                    Delete
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
         ),
       },
     ],
-    []
+    [canDelete]
   )
 
   return (

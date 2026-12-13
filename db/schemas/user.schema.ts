@@ -20,7 +20,7 @@ import { timestamps } from "./_shared"
  *   sales       own leads, customers, itineraries, bookings
  *   ops         bookings, suppliers, vehicles, trip costs
  *   staff       read-only fallback
- *   trip_desk   adds, edits and shares packages and trips; never sees trip money
+ *   trip_desk   customers, packages and trips; never sees trip money
  */
 export const userRoleEnum = pgEnum("role", [
   "superadmin",

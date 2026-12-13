@@ -12,7 +12,6 @@ export const PERMISSIONS = [
   "dashboard:view",
 
   "customer:view",
-  "customer:pick", // choose a customer in a form, without the Customers screen
   "customer:create",
   "customer:update",
   "customer:delete",
@@ -196,8 +195,8 @@ const STAFF: Permission[] = [
 ]
 
 /**
- * Adds, edits and shares packages and trips, and nothing else. Never sees what
- * a trip is worth, and cannot cancel or delete one.
+ * Adds and edits customers, packages and trips, and shares the last two. Never
+ * sees what a trip is worth, and cannot cancel or delete anything.
  */
 const TRIP_DESK: Permission[] = [
   "itinerary:view",
@@ -208,7 +207,9 @@ const TRIP_DESK: Permission[] = [
   "booking:view_all",
   "booking:create",
   "booking:update",
-  "customer:pick",
+  "customer:view",
+  "customer:create",
+  "customer:update",
   "supplier:pick",
 ]
 
