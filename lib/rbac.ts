@@ -12,6 +12,7 @@ export const PERMISSIONS = [
   "dashboard:view",
 
   "customer:view",
+  "customer:pick", // choose a customer in a form, without the Customers screen
   "customer:create",
   "customer:update",
   "customer:delete",
@@ -24,6 +25,7 @@ export const PERMISSIONS = [
   "lead:assign",
 
   "itinerary:view",
+  "itinerary:view_quotes", // without this, packages only: a quote carries one customer's price
   "itinerary:create",
   "itinerary:update",
   "itinerary:delete",
@@ -31,12 +33,14 @@ export const PERMISSIONS = [
 
   "booking:view",
   "booking:view_all",
+  "booking:view_money", // trip value, received, balance, profit, invoice
   "booking:create",
   "booking:update",
   "booking:delete",
   "booking:cancel",
 
   "supplier:view",
+  "supplier:pick", // choose a hotel in a form, without the Suppliers screen or its rates
   "supplier:create",
   "supplier:update",
   "supplier:delete",
@@ -101,9 +105,11 @@ const SALES: Permission[] = [
   "lead:create",
   "lead:update",
   "itinerary:view",
+  "itinerary:view_quotes",
   "itinerary:create",
   "itinerary:update",
   "booking:view",
+  "booking:view_money",
   "booking:create",
   "booking:update",
   "report:view",
@@ -114,8 +120,10 @@ const OPS: Permission[] = [
   "customer:view",
   "booking:view",
   "booking:view_all",
+  "booking:view_money",
   "booking:update",
   "itinerary:view",
+  "itinerary:view_quotes",
   "supplier:view",
   "supplier:create",
   "supplier:update",
@@ -136,6 +144,7 @@ const ACCOUNTS: Permission[] = [
   "customer:view",
   "booking:view",
   "booking:view_all",
+  "booking:view_money",
   "supplier:view",
   "vehicle:view",
   "cost:view",
@@ -180,8 +189,27 @@ const STAFF: Permission[] = [
   "customer:view",
   "lead:view",
   "itinerary:view",
+  "itinerary:view_quotes",
   "booking:view",
+  "booking:view_money",
   "attendance:mark",
+]
+
+/**
+ * Adds, edits and shares packages and trips, and nothing else. Never sees what
+ * a trip is worth, and cannot cancel or delete one.
+ */
+const TRIP_DESK: Permission[] = [
+  "itinerary:view",
+  "itinerary:create",
+  "itinerary:update",
+  "itinerary:publish",
+  "booking:view",
+  "booking:view_all",
+  "booking:create",
+  "booking:update",
+  "customer:pick",
+  "supplier:pick",
 ]
 
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
@@ -192,6 +220,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   sales: SALES,
   ops: OPS,
   staff: STAFF,
+  trip_desk: TRIP_DESK,
 }
 
 export const ROLE_LABELS: Record<UserRole, string> = {
@@ -202,6 +231,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   sales: "Sales",
   ops: "Operations",
   staff: "Staff",
+  trip_desk: "Trip Desk",
 }
 
 /** Pure check — safe to use on the client for hiding UI. */

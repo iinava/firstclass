@@ -29,12 +29,13 @@ import { computeTotals, formatMoney, percentToBps, toPaise, toRupees } from "@/l
 import { qk } from "@/lib/query-keys"
 import {
   BookingFormSchema,
+  DEFAULT_TAX_RATE_PERCENT,
+  TripPlanFormSchema,
   type BookingFormValues,
 } from "@/validations/booking.validation"
-import type { Booking } from "@/db/schemas/booking.schema"
 import type { BookingListRow } from "@/lib/services/booking.service"
 import { fetchAssignableUsers } from "@/app/admin/leads/actions"
-import { createBooking, updateBooking } from "../actions"
+import { createBooking, createTripPlan, updateBooking, updateTripPlan } from "../actions"
 
 const todayISO = () => new Date().toISOString().slice(0, 10)
 
@@ -54,7 +55,7 @@ const EMPTY: BookingFormValues = {
   pricePerChild: "",
   sellSubtotal: "",
   discount: "0",
-  taxRatePercent: 5,
+  taxRatePercent: DEFAULT_TAX_RATE_PERCENT,
   assignedTo: null,
   notes: "",
   internalNotes: "",
@@ -78,19 +79,38 @@ export interface TripFromLead {
   assignedTo: string | null
 }
 
+/** The fields of a trip the form prefills. */
+export type TripFormBooking = Pick<
+  BookingListRow,
+  | "id"
+  | "customerId"
+  | "itineraryId"
+  | "title"
+  | "destination"
+  | "startDate"
+  | "endDate"
+  | "adults"
+  | "children"
+  | "infants"
+  | "grandTotal"
+>
+
 export function TripFormDialog({
   open,
   onOpenChange,
   booking,
   presetCustomerId,
   fromLead,
+  hideMoney = false,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  booking?: BookingListRow | null
+  booking?: TripFormBooking | null
   presetCustomerId?: string
   /** Set to convert an enquiry — every field is pre-filled from it. */
   fromLead?: TripFromLead | null
+  /** For roles that may not see trip money: no price fields, the server keeps the price. */
+  hideMoney?: boolean
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -101,6 +121,7 @@ export function TripFormDialog({
             booking={booking ?? null}
             presetCustomerId={presetCustomerId}
             fromLead={fromLead ?? null}
+            hideMoney={hideMoney}
             onDone={() => onOpenChange(false)}
             onCancel={() => onOpenChange(false)}
           />
@@ -114,12 +135,14 @@ function TripForm({
   booking,
   presetCustomerId,
   fromLead,
+  hideMoney,
   onDone,
   onCancel,
 }: {
-  booking: BookingListRow | null
+  booking: TripFormBooking | null
   presetCustomerId?: string
   fromLead: TripFromLead | null
+  hideMoney: boolean
   onDone: () => void
   onCancel: () => void
 }) {
@@ -129,6 +152,7 @@ function TripForm({
     queryKey: qk.users.options(),
     queryFn: async () => unwrapAction(await fetchAssignableUsers()),
     staleTime: 5 * 60 * 1000,
+    enabled: !hideMoney,
   })
 
   const defaultValues = React.useMemo<BookingFormValues>(() => {
@@ -179,13 +203,19 @@ function TripForm({
 
   const router = useRouter()
 
-  const { form, onSubmit, isPending } = useCrudForm<BookingFormValues, Booking>({
-    schema: BookingFormSchema,
+  const { form, onSubmit, isPending } = useCrudForm<BookingFormValues, { id: string }>({
+    schema: hideMoney ? TripPlanFormSchema : BookingFormSchema,
     defaultValues: defaultValues as never,
-    action: (values) =>
-      booking
+    action: async (values) => {
+      if (hideMoney) {
+        return booking
+          ? updateTripPlan({ ...values, id: booking.id } as never)
+          : createTripPlan(values as never)
+      }
+      return booking
         ? updateBooking({ ...values, id: booking.id } as never)
-        : createBooking(values as never),
+        : createBooking(values as never)
+    },
     successMessage: isEdit
       ? "Trip updated"
       : fromLead
@@ -236,7 +266,9 @@ function TripForm({
         <DialogDescription>
           {fromLead
             ? `Pre-filled from ${fromLead.code}. Check the dates and price, then confirm — the enquiry is marked won.`
-            : "Costs are added afterwards on the trip page."}
+            : hideMoney
+              ? "The price comes from the package and is handled by the office."
+              : "Costs are added afterwards on the trip page."}
         </DialogDescription>
       </DialogHeader>
 
@@ -275,100 +307,108 @@ function TripForm({
             <NumberField control={form.control} name="infants" label="Infants" min={0} />
           </div>
 
-          <div className="rounded-lg border border-dashed p-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <SelectField
-                control={form.control}
-                name="pricingMode"
-                label="Pricing"
-                options={[
-                  { value: "fixed", label: "Fixed package price" },
-                  { value: "per_pax", label: "Per person" },
-                ]}
-              />
-
-              {values.pricingMode === "per_pax" ? (
-                <>
-                  <MoneyField
-                    control={form.control}
-                    name="pricePerAdult"
-                    label="Price per adult (₹)"
-                  />
-                  <MoneyField
-                    control={form.control}
-                    name="pricePerChild"
-                    label="Price per child (₹)"
-                  />
-                </>
-              ) : (
-                <MoneyField
+          {!hideMoney && (
+            <div className="rounded-lg border border-dashed p-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <SelectField
                   control={form.control}
-                  name="sellSubtotal"
-                  label="Package price (₹)"
+                  name="pricingMode"
+                  label="Pricing"
+                  options={[
+                    { value: "fixed", label: "Fixed package price" },
+                    { value: "per_pax", label: "Per person" },
+                  ]}
                 />
-              )}
 
-              <MoneyField control={form.control} name="discount" label="Discount (₹)" />
-              <NumberField
-                control={form.control}
-                name="taxRatePercent"
-                label="GST %"
-                min={0}
-                max={50}
-              />
+                {values.pricingMode === "per_pax" ? (
+                  <>
+                    <MoneyField
+                      control={form.control}
+                      name="pricePerAdult"
+                      label="Price per adult (₹)"
+                    />
+                    <MoneyField
+                      control={form.control}
+                      name="pricePerChild"
+                      label="Price per child (₹)"
+                    />
+                  </>
+                ) : (
+                  <MoneyField
+                    control={form.control}
+                    name="sellSubtotal"
+                    label="Package price (₹)"
+                  />
+                )}
+
+                <MoneyField control={form.control} name="discount" label="Discount (₹)" />
+                <NumberField
+                  control={form.control}
+                  name="taxRatePercent"
+                  label="GST %"
+                  min={0}
+                  max={50}
+                />
+              </div>
+
+              <dl className="mt-4 space-y-1 border-t pt-3 text-sm">
+                <div className="flex justify-between">
+                  <dt className="text-muted-foreground">Subtotal</dt>
+                  <dd className="tabular-nums">{formatMoney(preview.subtotal)}</dd>
+                </div>
+                {preview.discount > 0 && (
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">Discount</dt>
+                    <dd className="tabular-nums text-red-500">
+                      −{formatMoney(preview.discount)}
+                    </dd>
+                  </div>
+                )}
+                {preview.taxAmount > 0 && (
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">
+                      GST ({String(values.taxRatePercent)}%)
+                    </dt>
+                    <dd className="tabular-nums">{formatMoney(preview.taxAmount)}</dd>
+                  </div>
+                )}
+                <div className="flex justify-between border-t pt-1 font-semibold">
+                  <dt>Total</dt>
+                  <dd className="tabular-nums">{formatMoney(preview.grandTotal)}</dd>
+                </div>
+              </dl>
             </div>
+          )}
 
-            <dl className="mt-4 space-y-1 border-t pt-3 text-sm">
-              <div className="flex justify-between">
-                <dt className="text-muted-foreground">Subtotal</dt>
-                <dd className="tabular-nums">{formatMoney(preview.subtotal)}</dd>
-              </div>
-              {preview.discount > 0 && (
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Discount</dt>
-                  <dd className="tabular-nums text-red-500">
-                    −{formatMoney(preview.discount)}
-                  </dd>
-                </div>
-              )}
-              {preview.taxAmount > 0 && (
-                <div className="flex justify-between">
-                  <dt className="text-muted-foreground">
-                    GST ({String(values.taxRatePercent)}%)
-                  </dt>
-                  <dd className="tabular-nums">{formatMoney(preview.taxAmount)}</dd>
-                </div>
-              )}
-              <div className="flex justify-between border-t pt-1 font-semibold">
-                <dt>Total</dt>
-                <dd className="tabular-nums">{formatMoney(preview.grandTotal)}</dd>
-              </div>
-            </dl>
-          </div>
+          {!hideMoney && (
+            <SelectField
+              control={form.control}
+              name="assignedTo"
+              label="Handled by"
+              nullable
+              placeholder="Me"
+              options={(assignees ?? []).map((u) => ({ value: u.id, label: u.name }))}
+            />
+          )}
 
-          <SelectField
-            control={form.control}
-            name="assignedTo"
-            label="Handled by"
-            nullable
-            placeholder="Me"
-            options={(assignees ?? []).map((u) => ({ value: u.id, label: u.name }))}
-          />
-
-          <TextareaField
-            control={form.control}
-            name="notes"
-            label="Customer notes"
-            rows={2}
-            placeholder="Shown on the invoice and vouchers"
-          />
-          <TextareaField
-            control={form.control}
-            name="internalNotes"
-            label="Internal notes"
-            rows={2}
-            placeholder="Only visible to staff"
-          />
+          {!(hideMoney && isEdit) && (
+            <TextareaField
+              control={form.control}
+              name="notes"
+              label="Customer notes"
+              rows={2}
+              placeholder="Shown on the invoice and vouchers"
+            />
+          )}
+          {!hideMoney && (
+            <TextareaField
+              control={form.control}
+              name="internalNotes"
+              label="Internal notes"
+              rows={2}
+              placeholder="Only visible to staff"
+            />
+          )}
         </FieldGroup>
       </form>
 

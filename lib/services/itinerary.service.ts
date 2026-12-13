@@ -19,6 +19,8 @@ import {
 } from "@/validations/common.validation"
 import type { ItineraryListParams } from "@/validations/itinerary.validation"
 import type { PdfGuest } from "@/validations/pdf.validation"
+import { hasPermission } from "@/lib/rbac"
+import type { UserRole } from "@/types/auth"
 
 const alive = isNull(itineraries.deletedAt)
 
@@ -26,6 +28,13 @@ export interface ItineraryListRow extends Itinerary {
   customerName: string | null
   dayCount: number
   imageCount: number
+}
+
+/** List for a signed-in user: packages only without `itinerary:view_quotes`. */
+export async function listItinerariesFor(role: UserRole, params: ItineraryListParams) {
+  return listItineraries(
+    hasPermission(role, "itinerary:view_quotes") ? params : { ...params, kind: "package" }
+  )
 }
 
 export async function listItineraries(
@@ -183,6 +192,19 @@ async function listDaysWithHotel(itineraryId: string): Promise<ItineraryDayWithH
     .leftJoin(suppliers, eq(suppliers.id, itineraryDays.hotelSupplierId))
     .where(eq(itineraryDays.itineraryId, itineraryId))
     .orderBy(asc(itineraryDays.dayNumber))
+}
+
+/**
+ * Detail for a signed-in user. Without `itinerary:view_quotes` a quote reads as
+ * not found, since it carries one customer's price.
+ */
+export async function getItineraryDetailFor(role: UserRole, id: string) {
+  const detail = await getItineraryDetail(id)
+  if (!detail) return null
+  if (detail.itinerary.kind !== "package" && !hasPermission(role, "itinerary:view_quotes")) {
+    return null
+  }
+  return detail
 }
 
 /** Full document for the public share page and the editor preview. */
@@ -492,6 +514,25 @@ export async function listDays(itineraryId: string): Promise<ItineraryDay[]> {
     .from(itineraryDays)
     .where(eq(itineraryDays.itineraryId, itineraryId))
     .orderBy(asc(itineraryDays.dayNumber))
+}
+
+/** The itinerary a day or photo belongs to, for checks made before changing it. */
+export async function getDayItineraryId(dayId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ itineraryId: itineraryDays.itineraryId })
+    .from(itineraryDays)
+    .where(eq(itineraryDays.id, dayId))
+    .limit(1)
+  return row?.itineraryId ?? null
+}
+
+export async function getImageItineraryId(imageId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ itineraryId: itineraryImages.itineraryId })
+    .from(itineraryImages)
+    .where(eq(itineraryImages.id, imageId))
+    .limit(1)
+  return row?.itineraryId ?? null
 }
 
 export async function upsertDay(values: typeof itineraryDays.$inferInsert) {

@@ -25,7 +25,7 @@ import * as bookingSvc from "../lib/services/booking.service"
 import * as accountsSvc from "../lib/services/accounts.service"
 import { nextLeadCode, financialYear } from "../lib/codes"
 import { computeTotals, toPaise, formatMoney, marginPercent } from "../lib/money"
-import { hasPermission, canViewAll } from "../lib/rbac"
+import { ROLE_PERMISSIONS, hasPermission, canViewAll } from "../lib/rbac"
 
 let pass = 0
 let fail = 0
@@ -87,6 +87,24 @@ async function main() {
   ok("sales is scoped to own leads", !canViewAll("sales", "lead"))
   ok("manager sees all leads", canViewAll("manager", "lead"))
   ok("staff cannot delete customers", !hasPermission("staff", "customer:delete"))
+  ok(
+    "trip desk works on packages and trips, and never sees money",
+    ROLE_PERMISSIONS.trip_desk.every((p) => /^(itinerary|booking):|:pick$/.test(p)) &&
+      hasPermission("trip_desk", "itinerary:create") &&
+      hasPermission("trip_desk", "booking:create") &&
+      !hasPermission("trip_desk", "booking:view_money") &&
+      !hasPermission("trip_desk", "itinerary:view_quotes") &&
+      !hasPermission("trip_desk", "booking:delete")
+  )
+  ok(
+    "other roles keep trip money and quotes wherever they see trips and packages",
+    Object.entries(ROLE_PERMISSIONS).every(
+      ([role, granted]) =>
+        role === "trip_desk" ||
+        (granted.includes("booking:view") === granted.includes("booking:view_money") &&
+          granted.includes("itinerary:view") === granted.includes("itinerary:view_quotes"))
+    )
+  )
 
   console.log("\n— document numbering —")
   const codes = await Promise.all([nextLeadCode(), nextLeadCode(), nextLeadCode()])

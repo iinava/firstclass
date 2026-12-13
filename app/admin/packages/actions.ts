@@ -5,6 +5,7 @@ import { z } from "zod"
 import { ActionFailure, defineAction } from "@/lib/action"
 import { diffChanges, recordAudit } from "@/lib/audit"
 import { generateShareToken, nextPackageCode, nextQuoteCode, shareTokenExpiry } from "@/lib/codes"
+import { hasPermission } from "@/lib/rbac"
 import * as service from "@/lib/services/itinerary.service"
 import { storage } from "@/lib/storage"
 import { MAX_IMAGES_PER_ITINERARY } from "@/lib/storage/types"
@@ -27,6 +28,7 @@ import {
   UpdateItinerarySchema,
   UpdateItineraryStatusSchema,
 } from "@/validations/itinerary.validation"
+import type { SessionPayload } from "@/types/auth"
 
 /**
  * Unlinks a file that is no longer referenced. Best-effort on purpose: the
@@ -46,11 +48,27 @@ async function discardFile(url: string | null | undefined) {
   }
 }
 
+/**
+ * Without `itinerary:view_quotes` a user may only touch packages, so a quote's
+ * id is refused as if it did not exist. Everyone else passes straight through.
+ */
+async function assertEditable(session: SessionPayload, itineraryId: string | null) {
+  if (hasPermission(session.role, "itinerary:view_quotes")) return
+  const itinerary = itineraryId ? await service.getItinerary(itineraryId) : null
+  if (itinerary?.kind !== "package") throw new ActionFailure("Itinerary not found")
+}
+
+function assertKindAllowed(session: SessionPayload, kind: "package" | "custom") {
+  if (kind !== "package" && !hasPermission(session.role, "itinerary:view_quotes")) {
+    throw new ActionFailure("You can only create packages")
+  }
+}
+
 export const fetchItineraries = defineAction({
   name: "fetchItineraries",
   permission: "itinerary:view",
   schema: ItineraryListParamsSchema,
-  handler: async (params) => service.listItineraries(params),
+  handler: async (params, { session }) => service.listItinerariesFor(session.role, params),
 })
 
 export const fetchPackageOptions = defineAction({
@@ -71,8 +89,8 @@ export const fetchItineraryDetail = defineAction({
   name: "fetchItineraryDetail",
   permission: "itinerary:view",
   schema: z.object({ id: uuidSchema }),
-  handler: async ({ id }) => {
-    const detail = await service.getItineraryDetail(id)
+  handler: async ({ id }, { session }) => {
+    const detail = await service.getItineraryDetailFor(session.role, id)
     if (!detail) throw new ActionFailure("Itinerary not found")
     return detail
   },
@@ -83,7 +101,11 @@ export const fetchPdfGuestDefaults = defineAction({
   name: "fetchPdfGuestDefaults",
   permission: "itinerary:view",
   schema: z.object({ id: uuidSchema }),
-  handler: async ({ id }) => service.getPdfGuestDefaults(id),
+  handler: async ({ id }, { session }) => {
+    const detail = await service.getItineraryDetailFor(session.role, id)
+    if (!detail) throw new ActionFailure("Itinerary not found")
+    return service.getPdfGuestDefaults(id)
+  },
 })
 
 export const createItinerary = defineAction({
@@ -91,6 +113,7 @@ export const createItinerary = defineAction({
   permission: "itinerary:create",
   schema: CreateItinerarySchema,
   handler: async (input, { session }) => {
+    assertKindAllowed(session, input.kind)
     const code = input.kind === "package" ? await nextPackageCode() : await nextQuoteCode()
 
     const itinerary = await service.createItinerary({
@@ -124,6 +147,8 @@ export const updateItinerary = defineAction({
   permission: "itinerary:update",
   schema: UpdateItinerarySchema,
   handler: async ({ id, ...values }, { session }) => {
+    await assertEditable(session, id)
+    assertKindAllowed(session, values.kind)
     const before = await service.getItinerary(id)
     if (!before) throw new ActionFailure("Itinerary not found")
 
@@ -165,6 +190,7 @@ export const updateItineraryStatus = defineAction({
   permission: "itinerary:publish",
   schema: UpdateItineraryStatusSchema,
   handler: async ({ id, status }, { session }) => {
+    await assertEditable(session, id)
     const before = await service.getItinerary(id)
     if (!before) throw new ActionFailure("Itinerary not found")
 
@@ -200,7 +226,8 @@ export const toggleShare = defineAction({
   name: "toggleShare",
   permission: "itinerary:update",
   schema: ToggleShareSchema,
-  handler: async ({ id, isShareEnabled }) => {
+  handler: async ({ id, isShareEnabled }, { session }) => {
+    await assertEditable(session, id)
     const itinerary = await service.updateItinerary(id, { isShareEnabled })
     if (!itinerary) throw new ActionFailure("Itinerary not found")
     revalidatePath("/admin/packages")
@@ -214,6 +241,7 @@ export const regenerateShareToken = defineAction({
   permission: "itinerary:update",
   schema: z.object({ id: uuidSchema }),
   handler: async ({ id }, { session }) => {
+    await assertEditable(session, id)
     const itinerary = await service.updateItinerary(id, {
       shareToken: generateShareToken(),
       shareTokenExpiresAt: shareTokenExpiry(),
@@ -259,6 +287,7 @@ export const cloneItinerary = defineAction({
   permission: "itinerary:create",
   schema: CloneItinerarySchema,
   handler: async (input, { session }) => {
+    assertKindAllowed(session, "custom")
     const code = await nextQuoteCode()
     const clone = await service.cloneItinerary(input.sourceId, {
       code,
@@ -290,7 +319,8 @@ export const saveDay = defineAction({
   name: "saveDay",
   permission: "itinerary:update",
   schema: ItineraryDaySchema,
-  handler: async (input) => {
+  handler: async (input, { session }) => {
+    await assertEditable(session, input.itineraryId)
     const day = await service.upsertDay(input)
     revalidatePath(`/admin/packages/${input.itineraryId}`)
     return day
@@ -301,7 +331,9 @@ export const updateDay = defineAction({
   name: "updateDay",
   permission: "itinerary:update",
   schema: UpdateItineraryDaySchema,
-  handler: async ({ id, ...values }) => {
+  handler: async ({ id, ...values }, { session }) => {
+    await assertEditable(session, await service.getDayItineraryId(id))
+    await assertEditable(session, values.itineraryId)
     const day = await service.updateDay(id, values)
     if (!day) throw new ActionFailure("Day not found")
     revalidatePath(`/admin/packages/${values.itineraryId}`)
@@ -313,7 +345,8 @@ export const deleteDay = defineAction({
   name: "deleteDay",
   permission: "itinerary:update",
   schema: DeleteItineraryDaySchema,
-  handler: async ({ id }) => {
+  handler: async ({ id }, { session }) => {
+    await assertEditable(session, await service.getDayItineraryId(id))
     const day = await service.deleteDay(id)
     if (day) revalidatePath(`/admin/packages/${day.itineraryId}`)
     return { id }
@@ -326,7 +359,8 @@ export const addImage = defineAction({
   name: "addImage",
   permission: "itinerary:update",
   schema: ItineraryImageSchema,
-  handler: async (input) => {
+  handler: async (input, { session }) => {
+    await assertEditable(session, input.itineraryId)
     const existing = await service.countImages(input.itineraryId)
     if (existing >= MAX_IMAGES_PER_ITINERARY) {
       throw new ActionFailure(
@@ -347,7 +381,8 @@ export const deleteImage = defineAction({
   name: "deleteImage",
   permission: "itinerary:update",
   schema: DeleteItineraryImageSchema,
-  handler: async ({ id }) => {
+  handler: async ({ id }, { session }) => {
+    await assertEditable(session, await service.getImageItineraryId(id))
     const removed = await service.deleteImage(id)
     if (!removed) throw new ActionFailure("Photo not found")
 

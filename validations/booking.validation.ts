@@ -72,6 +72,35 @@ export const BookingFormSchema = z
     { message: "Enter the package price", path: ["sellSubtotal"] }
   )
 
+/**
+ * The trip form for roles that may not see trip money. No price fields: zod
+ * drops unknown keys, so an amount posted anyway never reaches the handler.
+ */
+export const TripPlanFormSchema = z
+  .object({
+    customerId: uuidSchema,
+    itineraryId: uuidSchema.nullable().optional(),
+    title: requiredText("Trip name", 200),
+    destination: optionalText(160),
+    startDate: dateStringSchema,
+    endDate: dateStringSchema,
+    adults: z.coerce.number().int().min(1, "At least 1 adult").max(200).default(1),
+    children: z.coerce.number().int().min(0).max(200).default(0),
+    infants: z.coerce.number().int().min(0).max(200).default(0),
+    notes: optionalText(2000),
+  })
+  .refine((v) => v.endDate >= v.startDate, {
+    message: "End date cannot be before the start date",
+    path: ["endDate"],
+  })
+export const UpdateTripPlanSchema = z.intersection(
+  TripPlanFormSchema,
+  z.object({ id: uuidSchema })
+)
+
+/** GST a new trip starts with, on the form and when the price comes from its package. */
+export const DEFAULT_TAX_RATE_PERCENT = 5
+
 export const CreateBookingSchema = BookingFormSchema
 export const UpdateBookingSchema = z.intersection(
   BookingFormSchema,

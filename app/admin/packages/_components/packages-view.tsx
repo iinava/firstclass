@@ -68,7 +68,12 @@ const STATUS_FILTER_OPTIONS = [
   ...optionsFrom(ITINERARY_STATUSES, ITINERARY_STATUS_LABELS),
 ]
 
-export function PackagesView() {
+export function PackagesView({
+  packagesOnly = false,
+}: {
+  /** The user works on packages but not quotes, and cannot delete either. */
+  packagesOnly?: boolean
+}) {
   const { params, setSearch, setFilter, setPage } = useListParams<{
     kind: string
     status: string
@@ -266,7 +271,7 @@ export function PackagesView() {
                 Download PDF
               </DropdownMenuItem>
 
-              {row.kind === "package" && (
+              {!packagesOnly && row.kind === "package" && (
                 <DropdownMenuItem
                   disabled={cloneMutation.isPending}
                   onClick={() => cloneMutation.mutate({ sourceId: row.id } as never)}
@@ -299,16 +304,18 @@ export function PackagesView() {
               </DropdownMenuGroup>
 
               <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onClick={() => setDeleting(row)}>
-                <Trash2Icon className="size-4" />
-                Delete
-              </DropdownMenuItem>
+              {!packagesOnly && (
+                <DropdownMenuItem variant="destructive" onClick={() => setDeleting(row)}>
+                  <Trash2Icon className="size-4" />
+                  Delete
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         ),
       },
     ],
-    [statusMutation, cloneMutation]
+    [statusMutation, cloneMutation, packagesOnly]
   )
 
   return (
@@ -327,13 +334,15 @@ export function PackagesView() {
             </InputGroupAddon>
           </InputGroup>
 
-          <OptionSelect
-            className="w-full sm:w-36"
-            aria-label="Filter by type"
-            options={KIND_FILTER_OPTIONS}
-            value={params.kind ?? ""}
-            onValueChange={(value) => setFilter("kind", value)}
-          />
+          {!packagesOnly && (
+            <OptionSelect
+              className="w-full sm:w-36"
+              aria-label="Filter by type"
+              options={KIND_FILTER_OPTIONS}
+              value={params.kind ?? ""}
+              onValueChange={(value) => setFilter("kind", value)}
+            />
+          )}
 
           <OptionSelect
             className="w-full sm:w-36"
@@ -392,6 +401,7 @@ export function PackagesView() {
           if (!open) setEditing(null)
         }}
         itinerary={editing}
+        packagesOnly={packagesOnly}
       />
 
       {pdfFor && (

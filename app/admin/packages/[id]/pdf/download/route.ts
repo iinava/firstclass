@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server"
 import { requirePermission } from "@/lib/action"
 import { getCustomer } from "@/lib/services/customer.service"
-import { getItineraryDetail } from "@/lib/services/itinerary.service"
+import { getItineraryDetailFor } from "@/lib/services/itinerary.service"
 import { parsePdfGuestQuery } from "@/validations/pdf.validation"
 
 export const dynamic = "force-dynamic"
@@ -18,14 +18,15 @@ export async function GET(
   request: NextRequest,
   ctx: RouteContext<"/admin/packages/[id]/pdf/download">
 ) {
+  let session
   try {
-    await requirePermission("itinerary:view")
+    session = await requirePermission("itinerary:view")
   } catch {
     return new Response("Not allowed", { status: 403 })
   }
 
   const { id } = await ctx.params
-  const detail = await getItineraryDetail(id)
+  const detail = await getItineraryDetailFor(session.role, id)
   if (!detail) return new Response("Itinerary not found", { status: 404 })
 
   const params = request.nextUrl.searchParams

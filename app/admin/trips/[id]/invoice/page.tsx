@@ -27,7 +27,7 @@ export default async function TripInvoicePage({
 }: {
   params: Promise<{ id: string }>
 }) {
-  await requirePermission("booking:view")
+  await requirePermission("booking:view_money")
   const { id } = await params
 
   const trip = await getBookingRaw(id)

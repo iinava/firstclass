@@ -2,7 +2,7 @@ import "server-only"
 import { unstable_rethrow } from "next/navigation"
 import { z } from "zod"
 import { getSession } from "@/lib/session"
-import { hasPermission, type Permission } from "@/lib/rbac"
+import { hasAnyPermission, hasPermission, type Permission } from "@/lib/rbac"
 import { getUser } from "@/lib/services/user.service"
 import type { SessionPayload } from "@/types/auth"
 
@@ -94,8 +94,11 @@ interface ActionContext {
 interface ActionConfig<TInput, TOutput> {
   /** Zod schema the raw client input is validated against on the server. */
   schema?: z.ZodType<TInput>
-  /** Permission required to run this action. Omit only for session-only checks. */
-  permission?: Permission
+  /**
+   * Permission required to run this action; with a list, any one of them is
+   * enough. Omit only for session-only checks.
+   */
+  permission?: Permission | Permission[]
   /** Human name used in error logs, e.g. "createLead". */
   name: string
   handler: (input: TInput, ctx: ActionContext) => Promise<TOutput>
@@ -140,7 +143,7 @@ export function defineAction<TInput, TOutput>({
       }
       const currentSession: SessionPayload = { ...session, role: user.role }
 
-      if (permission && !hasPermission(currentSession.role, permission)) {
+      if (permission && !hasAnyPermission(currentSession.role, [permission].flat())) {
         throw new AuthorizationError()
       }
 

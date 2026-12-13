@@ -55,10 +55,13 @@ export function ItineraryFormDialog({
   open,
   onOpenChange,
   itinerary,
+  packagesOnly = false,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   itinerary?: ItineraryListRow | null
+  /** Hides the package/quote choice; everything created is a package. */
+  packagesOnly?: boolean
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -67,6 +70,7 @@ export function ItineraryFormDialog({
           <ItineraryForm
             key={itinerary?.id ?? "new"}
             itinerary={itinerary ?? null}
+            packagesOnly={packagesOnly}
             onDone={() => onOpenChange(false)}
             onCancel={() => onOpenChange(false)}
           />
@@ -78,10 +82,12 @@ export function ItineraryFormDialog({
 
 function ItineraryForm({
   itinerary,
+  packagesOnly,
   onDone,
   onCancel,
 }: {
   itinerary: ItineraryListRow | null
+  packagesOnly: boolean
   onDone: () => void
   onCancel: () => void
 }) {
@@ -150,16 +156,18 @@ function ItineraryForm({
       <form id="itinerary-form" className="-mx-1 overflow-y-auto px-1" onSubmit={onSubmit} noValidate>
         <FieldGroup>
           <div className="grid gap-4 sm:grid-cols-2">
-            <SelectField
-              control={form.control}
-              name="kind"
-              label="Type"
-              disabled={isEdit}
-              options={[
-                { value: "package", label: "Package (reusable)" },
-                { value: "custom", label: "Custom quote" },
-              ]}
-            />
+            {!packagesOnly && (
+              <SelectField
+                control={form.control}
+                name="kind"
+                label="Type"
+                disabled={isEdit}
+                options={[
+                  { value: "package", label: "Package (reusable)" },
+                  { value: "custom", label: "Custom quote" },
+                ]}
+              />
+            )}
             <TextField
               control={form.control}
               name="destination"

@@ -6,8 +6,9 @@ import { ActionFailure, AuthorizationError, defineAction } from "@/lib/action"
 import { diffChanges, recordAudit } from "@/lib/audit"
 import { nextBookingCode } from "@/lib/codes"
 import { computeTotals, percentToBps } from "@/lib/money"
-import { canViewAll } from "@/lib/rbac"
+import { canViewAll, hasPermission } from "@/lib/rbac"
 import * as service from "@/lib/services/booking.service"
+import * as itineraryService from "@/lib/services/itinerary.service"
 import * as leadService from "@/lib/services/lead.service"
 import {
   PickerQuerySchema,
@@ -19,16 +20,19 @@ import {
   BookingPaxSchema,
   CancelBookingSchema,
   CreateBookingSchema,
+  DEFAULT_TAX_RATE_PERCENT,
   DeleteBookingSchema,
   DeletePaxSchema,
   DeleteTripCostSchema,
   DeleteTripDaySchema,
   TripCostFormSchema,
   TripDaySchema,
+  TripPlanFormSchema,
   UpdateBookingSchema,
   UpdateBookingStatusSchema,
   UpdateTripCostSchema,
   UpdateTripDaySchema,
+  UpdateTripPlanSchema,
 } from "@/validations/booking.validation"
 import type { SessionPayload } from "@/types/auth"
 
@@ -50,6 +54,11 @@ function assertBookingInScope(
   if (scope && booking.assignedTo !== scope) {
     throw new AuthorizationError()
   }
+}
+
+/** The full trip form reads and sets the price, so it needs to be visible. */
+function assertCanSeeMoney(session: SessionPayload): void {
+  if (!hasPermission(session.role, "booking:view_money")) throw new AuthorizationError()
 }
 
 /**
@@ -89,7 +98,9 @@ export const fetchBookings = defineAction({
   permission: "booking:view",
   schema: BookingListParamsSchema,
   handler: async (params, { session }) =>
-    service.listBookings(params, scopeFor(session)),
+    hasPermission(session.role, "booking:view_money")
+      ? service.listBookings(params, scopeFor(session))
+      : service.listBookingsWithoutMoney(params, scopeFor(session)),
 })
 
 export const fetchBooking = defineAction({
@@ -103,7 +114,9 @@ export const fetchBooking = defineAction({
 
     const booking = await service.getBooking(id)
     if (!booking) throw new ActionFailure("Booking not found")
-    return booking
+    return hasPermission(session.role, "booking:view_money")
+      ? booking
+      : service.withoutMoney(booking)
   },
 })
 
@@ -123,7 +136,7 @@ export const fetchBookingOptions = defineAction({
 
 export const fetchBookingLedger = defineAction({
   name: "fetchBookingLedger",
-  permission: "booking:view",
+  permission: "booking:view_money",
   schema: z.object({ id: uuidSchema }),
   handler: async ({ id }) => service.getBookingLedger(id),
 })
@@ -152,6 +165,7 @@ export const createBooking = defineAction({
   permission: "booking:create",
   schema: CreateBookingSchema,
   handler: async (input, { session }) => {
+    assertCanSeeMoney(session)
     const code = await nextBookingCode(new Date(input.startDate))
 
     const booking = await service.createBooking({
@@ -215,6 +229,7 @@ export const updateBooking = defineAction({
   permission: "booking:update",
   schema: UpdateBookingSchema,
   handler: async (input, { session }) => {
+    assertCanSeeMoney(session)
     const { id } = input
     const before = await service.getBookingRaw(id)
     if (!before) throw new ActionFailure("Booking not found")
@@ -255,6 +270,123 @@ export const updateBooking = defineAction({
   },
 })
 
+/**
+ * Creates a trip for someone who cannot see trip money. The price is taken from
+ * the chosen package; with no package it stays at zero for the office to fill in.
+ */
+export const createTripPlan = defineAction({
+  name: "createTripPlan",
+  permission: "booking:create",
+  schema: TripPlanFormSchema,
+  handler: async (input, { session }) => {
+    const source = input.itineraryId
+      ? await itineraryService.getItineraryDetailFor(session.role, input.itineraryId)
+      : null
+    if (input.itineraryId && !source) throw new ActionFailure("Package not found")
+
+    const code = await nextBookingCode(new Date(input.startDate))
+    const booking = await service.createBooking({
+      ...input,
+      code,
+      itineraryId: input.itineraryId ?? null,
+      ...priceBooking({
+        ...input,
+        pricingMode: source?.itinerary.pricingMode ?? "fixed",
+        pricePerAdult: source?.itinerary.pricePerAdult ?? undefined,
+        pricePerChild: source?.itinerary.pricePerChild ?? undefined,
+        sellSubtotal: source?.itinerary.fixedPrice ?? 0,
+        discount: 0,
+        taxRatePercent: DEFAULT_TAX_RATE_PERCENT,
+      }),
+      assignedTo: session.userId,
+      createdBy: session.userId,
+    })
+    if (input.itineraryId) {
+      await service.seedTripDaysFromItinerary(booking.id, input.itineraryId)
+    }
+
+    await recordAudit({
+      entity: "bookings",
+      entityId: booking.id,
+      action: "create",
+      summary: `Created booking ${code}`,
+      session,
+    })
+
+    revalidatePath("/admin/trips")
+    // The id only: the row itself carries the price.
+    return { id: booking.id }
+  },
+})
+
+/**
+ * Edits a trip for someone who cannot see trip money. The agreed price, discount
+ * and GST stay as they are; a per-person trip is re-totalled for the new head count.
+ */
+export const updateTripPlan = defineAction({
+  name: "updateTripPlan",
+  permission: "booking:update",
+  schema: UpdateTripPlanSchema,
+  handler: async (input, { session }) => {
+    const { id } = input
+    const before = await service.getBookingRaw(id)
+    if (!before) throw new ActionFailure("Booking not found")
+    assertBookingInScope(session, before)
+    if (before.status === "cancelled") {
+      throw new ActionFailure("A cancelled booking cannot be edited")
+    }
+
+    const itineraryId = input.itineraryId ?? null
+    if (itineraryId && itineraryId !== before.itineraryId) {
+      const source = await itineraryService.getItineraryDetailFor(session.role, itineraryId)
+      if (!source) throw new ActionFailure("Package not found")
+    }
+
+    const headCountChanged =
+      input.adults !== before.adults || input.children !== before.children
+    const repriced =
+      before.pricingMode === "per_pax" && headCountChanged
+        ? priceBooking({
+            ...input,
+            pricingMode: "per_pax",
+            pricePerAdult: before.pricePerAdult ?? undefined,
+            pricePerChild: before.pricePerChild ?? undefined,
+            sellSubtotal: 0,
+            discount: before.discount,
+            taxRatePercent: before.taxRateBps / 100,
+          })
+        : {}
+
+    // Notes are not on the edit form, so they are left alone here.
+    const booking = await service.updateBooking(id, {
+      customerId: input.customerId,
+      itineraryId,
+      title: input.title,
+      destination: input.destination,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      adults: input.adults,
+      children: input.children,
+      infants: input.infants,
+      ...repriced,
+    })
+    if (!booking) throw new ActionFailure("Booking not found")
+
+    await recordAudit({
+      entity: "bookings",
+      entityId: id,
+      action: "update",
+      summary: `Updated booking ${booking.code}`,
+      changes: diffChanges(before, booking),
+      session,
+    })
+
+    revalidatePath("/admin/trips")
+    revalidatePath(`/admin/trips/${id}`)
+    return { id }
+  },
+})
+
 export const updateBookingStatus = defineAction({
   name: "updateBookingStatus",
   permission: "booking:update",
@@ -286,7 +418,8 @@ export const updateBookingStatus = defineAction({
 
     revalidatePath("/admin/trips")
     revalidatePath(`/admin/trips/${id}`)
-    return booking
+    // Not the row: it carries the price, which not every role may see.
+    return { id, status: booking?.status ?? status }
   },
 })
 

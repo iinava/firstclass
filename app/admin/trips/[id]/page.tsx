@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { getQueryClient } from "@/lib/query-client"
 import { qk } from "@/lib/query-keys"
 import { requirePermission } from "@/lib/action"
+import { hasPermission } from "@/lib/rbac"
 import {
   getBooking,
   getBookingLedger,
@@ -13,6 +14,7 @@ import {
 } from "@/lib/services/booking.service"
 import { listAssignmentsByBooking } from "@/lib/services/vehicle.service"
 import { TripDetail } from "./_components/trip-detail"
+import { TripOverview } from "./_components/trip-overview"
 
 export const metadata: Metadata = { title: "Trip" }
 
@@ -31,8 +33,14 @@ export default function TripDetailPage({
 }
 
 async function TripLoader({ params }: { params: Promise<{ id: string }> }) {
-  await requirePermission("booking:view")
+  const session = await requirePermission("booking:view")
   const { id } = await params
+
+  // A separate page rather than the full one with parts hidden: the full one
+  // loads costs, receipts and the ledger into the browser.
+  if (!hasPermission(session.role, "booking:view_money")) {
+    return <TripOverview tripId={id} session={session} />
+  }
 
   const trip = await getBooking(id)
   if (!trip) notFound()
