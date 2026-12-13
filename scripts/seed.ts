@@ -21,6 +21,7 @@ import { eq } from "drizzle-orm"
 import { users } from "../db/schemas/user.schema"
 import { expenseCategories } from "../db/schemas/accounts.schema"
 import { hashPassword } from "../lib/password"
+import "../db/local-neon"
 
 const sql = neon(process.env.DATABASE_URL!)
 const db = drizzle({ client: sql })
