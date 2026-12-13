@@ -30,7 +30,7 @@ export const fetchSuppliers = defineAction({
 
 export const fetchSupplierOptions = defineAction({
   name: "fetchSupplierOptions",
-  permission: "supplier:view",
+  permission: ["supplier:view", "supplier:pick"],
   schema: PickerQuerySchema.extend({
     type: z.union([supplierTypeSchema, z.array(supplierTypeSchema)]).optional(),
   }),

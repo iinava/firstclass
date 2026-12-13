@@ -34,7 +34,7 @@ const STATUS_FILTER_OPTIONS = [
   ...optionsFrom(BOOKING_STATUSES, BOOKING_STATUS_LABELS),
 ]
 
-export function TripsView() {
+export function TripsView({ hideMoney = false }: { hideMoney?: boolean }) {
   const router = useRouter()
 
   const { params, setSearch, setFilter, setPage, setSort } = useListParams<{
@@ -211,7 +211,7 @@ export function TripsView() {
       </div>
 
       <DataTable
-        columns={columns}
+        columns={hideMoney ? columns.filter((column) => column.key !== "balance") : columns}
         rows={data?.rows}
         getRowId={(row) => row.id}
         // The whole row is the target now that the open-icon column is gone.
@@ -233,7 +233,7 @@ export function TripsView() {
         sort={{ sortBy: params.sortBy, sortDir: params.sortDir, onSortChange: setSort }}
       />
 
-      <TripFormDialog open={formOpen} onOpenChange={setFormOpen} />
+      <TripFormDialog open={formOpen} onOpenChange={setFormOpen} hideMoney={hideMoney} />
     </div>
   )
 }

@@ -6,7 +6,8 @@ import { TableSkeleton } from "@/components/shared/table-skeleton"
 import { getQueryClient } from "@/lib/query-client"
 import { qk } from "@/lib/query-keys"
 import { requirePermission } from "@/lib/action"
-import { listItineraries } from "@/lib/services/itinerary.service"
+import { hasPermission } from "@/lib/rbac"
+import { listItinerariesFor } from "@/lib/services/itinerary.service"
 import { ItineraryListParamsSchema } from "@/validations/itinerary.validation"
 import { PackagesView } from "./_components/packages-view"
 import { safeListParams } from "@/validations/common.validation"
@@ -36,7 +37,7 @@ async function PackagesLoader({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  await requirePermission("itinerary:view")
+  const session = await requirePermission("itinerary:view")
   const raw = await searchParams
   const str = (key: string) =>
     typeof raw[key] === "string" && raw[key] ? (raw[key] as string) : undefined
@@ -53,12 +54,12 @@ async function PackagesLoader({
   const queryClient = getQueryClient()
   await queryClient.prefetchQuery({
     queryKey: qk.itineraries.list(params),
-    queryFn: () => listItineraries(params),
+    queryFn: () => listItinerariesFor(session.role, params),
   })
 
   return (
     <Hydrate client={queryClient}>
-      <PackagesView />
+      <PackagesView packagesOnly={!hasPermission(session.role, "itinerary:view_quotes")} />
     </Hydrate>
   )
 }

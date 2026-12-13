@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import Link from "next/link"
+import { redirect } from "next/navigation"
 import {
   AlertCircleIcon,
   BriefcaseIcon,
@@ -29,6 +30,11 @@ export default async function AdminDashboard({
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
   const session = await getSession()
+
+  // Login and the logo both land here; roles without a dashboard start on Packages.
+  if (session && !hasPermission(session.role, "dashboard:view")) {
+    redirect("/admin/packages")
+  }
 
   return (
     <div className="flex flex-1 flex-col gap-5 p-4 md:p-6">

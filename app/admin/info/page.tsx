@@ -88,7 +88,7 @@ const SECTIONS: SectionMeta[] = [
   { id: "payroll", title: "Payroll", icon: BanknoteIcon, summary: "How salaries are worked out from the register, and posting a month." },
   { id: "system", title: "Users & settings", icon: ShieldIcon, summary: "Logins, roles, passwords, and letterhead details." },
   { id: "money", title: "Money glossary", icon: BanknoteIcon, summary: "Every amount field, and how profit is worked out." },
-  { id: "roles", title: "Who can see what", icon: ShieldIcon, summary: "The seven roles and what each one gets." },
+  { id: "roles", title: "Who can see what", icon: ShieldIcon, summary: "The eight roles and what each one gets." },
   { id: "not-yet", title: "Not in the app yet", icon: WrenchIcon, summary: "Recorded in the database but with no screen of its own." },
   { id: "faq", title: "Common questions", icon: CircleHelpIcon, summary: "Why a number looks wrong, and why something was refused." },
 ]
@@ -239,6 +239,11 @@ const ROLES: { name: string; sees: string }[] = [
   {
     name: "Staff",
     sees: "Read-only on Customers, Enquiries, Packages and Trips.",
+  },
+  {
+    name: "Trip Desk",
+    sees:
+      "Packages and every trip: add, edit and share with customers. Cannot cancel or delete. No trip prices, payments, costs, profit or invoices, and no customer quotes.",
   },
 ]
 

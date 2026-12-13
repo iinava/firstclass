@@ -2,7 +2,7 @@ import { notFound } from "next/navigation"
 import type { Metadata } from "next"
 import { requirePermission } from "@/lib/action"
 import { getCustomer } from "@/lib/services/customer.service"
-import { getItineraryDetail } from "@/lib/services/itinerary.service"
+import { getItineraryDetailFor } from "@/lib/services/itinerary.service"
 import { ItineraryDocument } from "@/components/print/itinerary-document"
 import { PrintToolbar } from "@/components/print/print-toolbar"
 
@@ -18,10 +18,10 @@ export default async function ItineraryPdfPage({
 }: {
   params: Promise<{ id: string }>
 }) {
-  await requirePermission("itinerary:view")
+  const session = await requirePermission("itinerary:view")
   const { id } = await params
 
-  const detail = await getItineraryDetail(id)
+  const detail = await getItineraryDetailFor(session.role, id)
   if (!detail) notFound()
 
   const customer = detail.itinerary.customerId

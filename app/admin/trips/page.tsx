@@ -6,8 +6,8 @@ import { TableSkeleton } from "@/components/shared/table-skeleton"
 import { getQueryClient } from "@/lib/query-client"
 import { qk } from "@/lib/query-keys"
 import { requirePermission } from "@/lib/action"
-import { canViewAll } from "@/lib/rbac"
-import { listBookings } from "@/lib/services/booking.service"
+import { canViewAll, hasPermission } from "@/lib/rbac"
+import { listBookings, listBookingsWithoutMoney } from "@/lib/services/booking.service"
 import { BookingListParamsSchema } from "@/validations/booking.validation"
 import { TripsView } from "./_components/trips-view"
 import { safeListParams } from "@/validations/common.validation"
@@ -57,12 +57,15 @@ async function TripsLoader({
   const queryClient = getQueryClient()
   await queryClient.prefetchQuery({
     queryKey: qk.bookings.list(params),
-    queryFn: () => listBookings(params, scope),
+    queryFn: () =>
+      hasPermission(session.role, "booking:view_money")
+        ? listBookings(params, scope)
+        : listBookingsWithoutMoney(params, scope),
   })
 
   return (
     <Hydrate client={queryClient}>
-      <TripsView />
+      <TripsView hideMoney={!hasPermission(session.role, "booking:view_money")} />
     </Hydrate>
   )
 }

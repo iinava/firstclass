@@ -176,6 +176,24 @@ export async function getBooking(id: string): Promise<BookingListRow | null> {
   return row ? decorate(row) : null
 }
 
+/**
+ * Zeroes every amount on a trip, for roles without `booking:view_money`. Done
+ * on the server so the figures never reach the browser, not just the screen.
+ */
+export function withoutMoney(row: BookingListRow): BookingListRow {
+  return { ...row, grandTotal: 0, received: 0, balance: 0, costTotal: 0, profit: 0 }
+}
+
+export async function listBookingsWithoutMoney(
+  params: BookingListParams,
+  restrictToUserId?: string | null
+): Promise<PaginatedResult<BookingListRow>> {
+  // Sorting by value would still reveal which trips are worth more.
+  const sortBy = params.sortBy === "grandTotal" ? "startDate" : params.sortBy
+  const result = await listBookings({ ...params, sortBy }, restrictToUserId)
+  return { ...result, rows: result.rows.map(withoutMoney) }
+}
+
 export async function getBookingRaw(
   id: string,
   client: Tx | typeof db = db

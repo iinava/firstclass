@@ -1,5 +1,5 @@
 import { requirePermission } from "@/lib/action"
-import { canViewAll } from "@/lib/rbac"
+import { canViewAll, hasPermission } from "@/lib/rbac"
 import { getTripItineraryDocument } from "@/lib/services/booking.service"
 
 export const dynamic = "force-dynamic"
@@ -26,6 +26,11 @@ export async function GET(
   // Same rule as the trip actions: without view-all, only your own trips.
   if (!canViewAll(session.role, "booking") && trip.booking.assignedTo !== session.userId) {
     return new Response("Not allowed", { status: 403 })
+  }
+
+  // The PDF leaves its pricing section out when there is no price.
+  if (!hasPermission(session.role, "booking:view_money")) {
+    trip.data.itinerary.fixedPrice = null
   }
 
   // Loaded on demand: react-pdf only needs to be in memory when someone downloads.

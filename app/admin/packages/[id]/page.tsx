@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { getQueryClient } from "@/lib/query-client"
 import { qk } from "@/lib/query-keys"
 import { requirePermission } from "@/lib/action"
-import { getItineraryDetail } from "@/lib/services/itinerary.service"
+import { getItineraryDetailFor } from "@/lib/services/itinerary.service"
 import { ItineraryEditor } from "./_components/itinerary-editor"
 
 export const metadata: Metadata = { title: "Itinerary" }
@@ -26,16 +26,16 @@ export default function ItineraryPage({
 }
 
 async function ItineraryLoader({ params }: { params: Promise<{ id: string }> }) {
-  await requirePermission("itinerary:view")
+  const session = await requirePermission("itinerary:view")
   const { id } = await params
 
-  const detail = await getItineraryDetail(id)
+  const detail = await getItineraryDetailFor(session.role, id)
   if (!detail) notFound()
 
   const queryClient = getQueryClient()
   await queryClient.prefetchQuery({
     queryKey: qk.itineraries.detail(id),
-    queryFn: () => getItineraryDetail(id),
+    queryFn: () => getItineraryDetailFor(session.role, id),
   })
 
   return (
