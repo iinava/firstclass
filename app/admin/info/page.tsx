@@ -243,7 +243,7 @@ const ROLES: { name: string; sees: string }[] = [
   {
     name: "Trip Desk",
     sees:
-      "Packages and every trip: add, edit and share with customers. Cannot cancel or delete. No trip prices, payments, costs, profit or invoices, and no customer quotes.",
+      "Customers, packages and every trip: add and edit, and share packages and trips with customers. Cannot cancel or delete. No trip prices, payments, costs, profit or invoices, and no customer quotes.",
   },
 ]
 

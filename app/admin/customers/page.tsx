@@ -5,6 +5,7 @@ import { Hydrate } from "@/components/shared/hydrate"
 import { getQueryClient } from "@/lib/query-client"
 import { qk } from "@/lib/query-keys"
 import { requirePermission } from "@/lib/action"
+import { hasPermission } from "@/lib/rbac"
 import { listCustomers } from "@/lib/services/customer.service"
 import { CustomerListParamsSchema } from "@/validations/customer.validation"
 import { CustomersView } from "./_components/customers-view"
@@ -41,7 +42,7 @@ async function CustomersLoader({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  await requirePermission("customer:view")
+  const session = await requirePermission("customer:view")
 
   const raw = await searchParams
   // Unknown/garbage query strings fall back to defaults rather than 500ing.
@@ -62,7 +63,7 @@ async function CustomersLoader({
 
   return (
     <Hydrate client={queryClient}>
-      <CustomersView />
+      <CustomersView canDelete={hasPermission(session.role, "customer:delete")} />
     </Hydrate>
   )
 }

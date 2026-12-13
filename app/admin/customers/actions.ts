@@ -15,7 +15,7 @@ import { formatPhone } from "@/lib/format"
 
 export const fetchCustomerOptions = defineAction({
   name: "fetchCustomerOptions",
-  permission: ["customer:view", "customer:pick"],
+  permission: "customer:view",
   schema: PickerQuerySchema,
   handler: async (query): Promise<PickerOption[]> => {
     const rows = await customerService.getCustomerOptions(query)

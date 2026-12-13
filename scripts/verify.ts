@@ -88,10 +88,12 @@ async function main() {
   ok("manager sees all leads", canViewAll("manager", "lead"))
   ok("staff cannot delete customers", !hasPermission("staff", "customer:delete"))
   ok(
-    "trip desk works on packages and trips, and never sees money",
-    ROLE_PERMISSIONS.trip_desk.every((p) => /^(itinerary|booking):|:pick$/.test(p)) &&
+    "trip desk works on customers, packages and trips, and never sees money",
+    ROLE_PERMISSIONS.trip_desk.every((p) => /^(customer|itinerary|booking):|:pick$/.test(p)) &&
       hasPermission("trip_desk", "itinerary:create") &&
       hasPermission("trip_desk", "booking:create") &&
+      hasPermission("trip_desk", "customer:create") &&
+      !hasPermission("trip_desk", "customer:delete") &&
       !hasPermission("trip_desk", "booking:view_money") &&
       !hasPermission("trip_desk", "itinerary:view_quotes") &&
       !hasPermission("trip_desk", "booking:delete")
