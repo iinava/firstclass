@@ -1,6 +1,14 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "*.aws.neon.tech",
+      },
+    ],
+  },
   async redirects() {
     return [
       // Bookings became Trips and the invoice module became a print button on

@@ -1,13 +1,33 @@
 import { LocalStorageService } from "./local-storage-service"
+import { NeonStorageService } from "./neon-storage-service"
 import type { StorageProvider } from "./types"
+
+let cachedLocal: LocalStorageService | null = null
+let cachedNeon: NeonStorageService | null = null
+
+function getProvider(): StorageProvider {
+  if (process.env.AWS_ENDPOINT_URL_S3?.trim()) {
+    cachedNeon ??= new NeonStorageService()
+    return cachedNeon
+  }
+  cachedLocal ??= new LocalStorageService()
+  return cachedLocal
+}
 
 /**
  * The single place that decides which storage backend the app uses.
  *
- * To move to S3 / MinIO / ImageKit later, implement `StorageProvider` in a new
- * class and swap the line below — nothing else in the codebase changes.
+ * Resolves lazily at call time so `next build` doesn't require runtime storage
+ * credentials, and automatically uses Neon Object Storage whenever
+ * `AWS_ENDPOINT_URL_S3` is configured (falling back to LocalStorageService otherwise).
  */
-export const storage: StorageProvider = new LocalStorageService()
+export const storage: StorageProvider = {
+  upload: (file, folder) => getProvider().upload(file, folder),
+  delete: (stored) => getProvider().delete(stored),
+  getPublicUrl: (relativePath) => getProvider().getPublicUrl(relativePath),
+  read: (relativePath) => getProvider().read(relativePath),
+  toRelativePath: (stored) => getProvider().toRelativePath(stored),
+}
 
-export { UploadValidationError } from "./local-storage-service"
+export { UploadValidationError } from "./validation"
 export type { StorageProvider, UploadFolder } from "./types"

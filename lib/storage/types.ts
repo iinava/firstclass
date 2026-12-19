@@ -65,10 +65,11 @@ export interface StorageProvider {
   getPublicUrl(relativePath: string | null | undefined): string | null
 
   /**
-   * Resolve a stored path to an absolute path on disk, for server-side
-   * consumers that need the raw bytes. Throws on path traversal.
+   * Read the raw bytes of a stored file given its relative path, for
+   * server-side consumers (e.g. itinerary PDF generation and `/uploads/...`).
+   * Returns null if the object does not exist. Throws on path traversal.
    */
-  getAbsolutePath(relativePath: string): string
+  read(relativePath: string): Promise<Buffer | null>
 
   /** Inverse of `getPublicUrl`: our own URL back to a relative path, else null. */
   toRelativePath(stored: string | null | undefined): string | null

@@ -1,6 +1,5 @@
 import "server-only"
 
-import fs from "node:fs/promises"
 import path from "node:path"
 import sharp from "sharp"
 import {
@@ -301,7 +300,9 @@ async function loadImage(src: string): Promise<PdfImage | null> {
     let bytes: Buffer
     const relative = storage.toRelativePath(src)
     if (relative) {
-      bytes = await fs.readFile(storage.getAbsolutePath(relative))
+      const storedBytes = await storage.read(relative)
+      if (!storedBytes) return null
+      bytes = storedBytes
     } else if (/^https?:\/\//i.test(src)) {
       const response = await fetch(src, { signal: AbortSignal.timeout(10_000) })
       if (!response.ok) return null
